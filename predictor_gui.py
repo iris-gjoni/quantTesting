@@ -1,6 +1,5 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-import threading
 from datetime import datetime
 
 from predictor import StockPredictor, PredictionResult
@@ -130,40 +129,37 @@ class PredictorApp(tk.Tk):
         self.show_feats_btn.configure(state="disabled")
         self.status_var.set("Running prediction...")
 
-        def work():
-            try:
-                result: PredictionResult = self.predictor.predict(symbol=symbol, months=months, as_of_date=as_of)
-                self.last_result = result
-                # Build report
-                lines = []
-                lines.append(f"Symbol: {result.symbol}")
-                lines.append(f"As of: {result.as_of_date.date()}  Horizon: {result.horizon_days} trading days (~{months} mo)")
-                lines.append("")
-                lines.append(f"Current Price:  {self._fmt_money(result.current_price)}")
-                lines.append(f"Predicted Price: {self._fmt_money(result.predicted_price)}  ({self._fmt_pct(result.predicted_return)})")
-                lines.append(f"Low Band:       {self._fmt_money(result.lower_price)}  ({self._fmt_pct(result.lower_return)})")
-                lines.append(f"High Band:      {self._fmt_money(result.upper_price)}  ({self._fmt_pct(result.upper_return)})")
-                lines.append("")
-                direction = "Up" if result.predicted_return >= 0 else "Down"
-                prob_up = float(result.prob_up)
-                prob_down = 1.0 - prob_up
-                dir_prob = float(result.confidence)  # already aligned to predicted direction
-                lines.append(f"Predicted Direction: {direction}")
-                lines.append(f"Direction Probability: {self._fmt_pct(dir_prob)}")
-                lines.append(f"Prob Up: {self._fmt_pct(prob_up)}   Prob Down: {self._fmt_pct(prob_down)}")
-                lines.append("")
-                lines.append("Note: Bands are model quantile estimates; direction probability reflects model's confidence in the predicted direction.")
+        try:
+            result: PredictionResult = self.predictor.predict(symbol=symbol, months=months, as_of_date=as_of)
+            self.last_result = result
+            # Build report
+            lines = []
+            lines.append(f"Symbol: {result.symbol}")
+            lines.append(f"As of: {result.as_of_date.date()}  Horizon: {result.horizon_days} trading days (~{months} mo)")
+            lines.append("")
+            lines.append(f"Current Price:  {self._fmt_money(result.current_price)}")
+            lines.append(f"Predicted Price: {self._fmt_money(result.predicted_price)}  ({self._fmt_pct(result.predicted_return)})")
+            lines.append(f"Low Band:       {self._fmt_money(result.lower_price)}  ({self._fmt_pct(result.lower_return)})")
+            lines.append(f"High Band:      {self._fmt_money(result.upper_price)}  ({self._fmt_pct(result.upper_return)})")
+            lines.append("")
+            direction = "Up" if result.predicted_return >= 0 else "Down"
+            prob_up = float(result.prob_up)
+            prob_down = 1.0 - prob_up
+            dir_prob = float(result.confidence)  # already aligned to predicted direction
+            lines.append(f"Predicted Direction: {direction}")
+            lines.append(f"Direction Probability: {self._fmt_pct(dir_prob)}")
+            lines.append(f"Prob Up: {self._fmt_pct(prob_up)}   Prob Down: {self._fmt_pct(prob_down)}")
+            lines.append("")
+            lines.append("Note: Bands are model quantile estimates; direction probability reflects model's confidence in the predicted direction.")
 
-                self.after(0, lambda: self._append_text("\n".join(lines)))
-                self.after(0, lambda: self.status_var.set("Prediction complete."))
-                self.after(0, lambda: self.show_feats_btn.configure(state="normal"))
-            except Exception as e:
-                self.after(0, lambda: messagebox.showerror("Prediction", str(e)))
-                self.after(0, lambda: self.status_var.set("Prediction failed."))
-            finally:
-                self.after(0, lambda: self.run_btn.configure(state="normal"))
-
-        threading.Thread(target=work, daemon=True).start()
+            self._append_text("\n".join(lines))
+            self.status_var.set("Prediction complete.")
+            self.show_feats_btn.configure(state="normal")
+        except Exception as e:
+            messagebox.showerror("Prediction", str(e))
+            self.status_var.set("Prediction failed.")
+        finally:
+            self.run_btn.configure(state="normal")
 
     def _show_features(self):
         if not self.last_result:

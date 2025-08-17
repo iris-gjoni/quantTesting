@@ -1,3 +1,5 @@
+import matplotlib
+matplotlib.use('TkAgg')  # Force GUI backend
 import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
@@ -9,10 +11,11 @@ class Visualizer:
     """Creates various charts and visualizations for stock analysis"""
 
     def __init__(self):
-        # Set style
+        # Set style; no global interactive enable
         plt.style.use('default')
         sns.set_palette("husl")
-        plt.ion()  # non-blocking show
+        # Enable interactive mode for proper window display
+        plt.ion()
 
     def create_price_chart(self, df: pd.DataFrame, symbol: str) -> plt.Figure:
         """Create comprehensive price chart with moving averages"""
@@ -69,6 +72,8 @@ class Visualizer:
             ax3.set_ylim(0, 100)
 
         plt.tight_layout()
+        # Force rendering before returning
+        fig.canvas.draw()
         return fig
 
     def create_macd_chart(self, df: pd.DataFrame, symbol: str) -> plt.Figure:
@@ -96,6 +101,8 @@ class Visualizer:
             ax2.grid(True, alpha=0.3)
 
         plt.tight_layout()
+        # Force rendering before returning
+        fig.canvas.draw()
         return fig
 
     def create_returns_distribution(self, df: pd.DataFrame, symbol: str) -> Optional[plt.Figure]:
@@ -138,6 +145,9 @@ class Visualizer:
 
         plt.suptitle(f'{symbol} - Returns Analysis', fontsize=16, fontweight='bold')
         plt.tight_layout()
+        # Force rendering before returning
+        if fig:
+            fig.canvas.draw()
         return fig
 
     def create_volatility_chart(self, df: pd.DataFrame, symbol: str) -> plt.Figure:
@@ -173,6 +183,8 @@ class Visualizer:
             ax2.grid(True, alpha=0.3)
 
         plt.tight_layout()
+        # Force rendering before returning
+        fig.canvas.draw()
         return fig
 
     def create_statistics_table(self, statistics: Dict, symbol: str) -> plt.Figure:
@@ -236,6 +248,8 @@ class Visualizer:
         plt.title(f'{symbol} - Statistical Analysis Summary',
                  fontsize=16, fontweight='bold', pad=20)
 
+        # Force rendering before returning
+        fig.canvas.draw()
         return fig
 
     def create_interactive_chart(self, df: pd.DataFrame, symbol: str) -> go.Figure:
@@ -294,6 +308,13 @@ class Visualizer:
                 go.Scatter(x=df.index, y=df['MACD_Signal'], name='Signal', line=dict(color='red')),
                 row=4, col=1
             )
+            # Add MACD Histogram if available
+            if 'MACD_Histogram' in df.columns:
+                fig.add_trace(
+                    go.Bar(x=df.index, y=df['MACD_Histogram'], name='Histogram',
+                          marker=dict(color='gray', opacity=1)),
+                    row=4, col=1
+                )
 
         fig.update_layout(
             title=f'{symbol} - Interactive Analysis',
@@ -319,5 +340,14 @@ class Visualizer:
             self.create_statistics_table(statistics, symbol)
         ]
 
-        # Do not call plt.show() here; let caller decide when/how to display
-        return [c for c in charts if c is not None]
+        # Filter out None charts and ensure they are displayed properly
+        valid_charts = [c for c in charts if c is not None]
+
+        # Force display of all charts
+        for chart in valid_charts:
+            if chart is not None:
+                # Make sure the figure is current and force display
+                plt.figure(chart.number)
+                plt.show(block=False)
+
+        return valid_charts

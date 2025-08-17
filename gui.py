@@ -1,6 +1,5 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-import threading
 
 from analyzer import StockAnalyzer
 from data_manager import DataManager
@@ -96,13 +95,12 @@ class StockAnalysisApp(tk.Tk):
     def _show_charts(self, charts):
         """Display matplotlib figures on the main thread, non-blocking."""
         try:
-            for fig in charts:
-                try:
-                    fig.show()  # non-blocking because plt.ion() is enabled in Visualizer
-                except Exception:
-                    pass
-        except Exception:
-            pass
+            # Charts are already displayed by the visualizer, no need to call fig.show() again
+            # Just ensure we have the charts available
+            if charts:
+                print(f"Displayed {len(charts)} charts successfully")
+        except Exception as e:
+            print(f"Error in _show_charts: {e}")
 
     def _set_status(self, msg: str):
         self.status_var.set(msg)
@@ -140,56 +138,55 @@ class StockAnalysisApp(tk.Tk):
         self._set_status("Fetching data...")
         self._append_text(f"Starting analysis for {ticker} (period={period}, force_refresh={force}, show_popups={show_popups})")
 
-        def work():
-            try:
-                df = self.data_manager.fetch_stock_data(ticker, period=period, force_refresh=force)
-                if df is None or df.empty:
-                    raise RuntimeError("No data returned.")
+        try:
+            df = self.data_manager.fetch_stock_data(ticker, period=period, force_refresh=force)
+            if df is None or df.empty:
+                raise RuntimeError("No data returned.")
 
-                analyzed_df, stats = self.analyzer.perform_full_analysis(df)
-                trends = self.analyzer.analyze_trend(analyzed_df)
+            analyzed_df, stats = self.analyzer.perform_full_analysis(df)
+            trends = self.analyzer.analyze_trend(analyzed_df)
 
-                # Create charts (do NOT show in worker thread)
+            # Create and show charts only if checkbox is checked
+            charts = None
+            if show_popups:
                 charts = self.visualizer.show_all_charts(analyzed_df, stats, ticker)
 
-                # Prepare summary
-                summary = []
-                summary.append(f"Ticker: {ticker}")
-                summary.append(f"Rows: {len(analyzed_df)}  Range: {analyzed_df.index.min().date()} -> {analyzed_df.index.max().date()}")
-                summary.append("")
-                summary.append("Trends:")
-                for k, v in trends.items():
-                    summary.append(f"  - {k.replace('_',' ').title()}: {v}")
-                summary.append("")
-                summary.append("Key Stats:")
-                summary.append(f"  Annualized Return: {stats.get('annualized_return',0)*100:.2f}%")
-                summary.append(f"  Annualized Volatility: {stats.get('annualized_volatility',0)*100:.2f}%")
-                summary.append(f"  Sharpe: {stats.get('sharpe_ratio',0):.2f}  Sortino: {stats.get('sortino_ratio',0):.2f}")
-                summary.append(f"  Max Drawdown: {stats.get('max_drawdown',0)*100:.2f}%")
-                summary.append(f"  Price vs 50DMA: {stats.get('current_vs_50dma',0):.2f}%")
-                summary.append(f"  Price vs 200DMA: {stats.get('current_vs_200dma',0):.2f}%")
-                summary.append(f"  Price vs 4YMA: {stats.get('current_vs_4yma',0):.2f}%")
+            # Prepare summary
+            summary = []
+            summary.append(f"Ticker: {ticker}")
+            summary.append(f"Rows: {len(analyzed_df)}  Range: {analyzed_df.index.min().date()} -> {analyzed_df.index.max().date()}")
+            summary.append("")
+            summary.append("Trends:")
+            for k, v in trends.items():
+                summary.append(f"  - {k.replace('_',' ').title()}: {v}")
+            summary.append("")
+            summary.append("Key Stats:")
+            summary.append(f"  Annualized Return: {stats.get('annualized_return',0)*100:.2f}%")
+            summary.append(f"  Annualized Volatility: {stats.get('annualized_volatility',0)*100:.2f}%")
+            summary.append(f"  Sharpe: {stats.get('sharpe_ratio',0):.2f}  Sortino: {stats.get('sortino_ratio',0):.2f}")
+            summary.append(f"  Max Drawdown: {stats.get('max_drawdown',0)*100:.2f}%")
+            summary.append(f"  Price vs 50DMA: {stats.get('current_vs_50dma',0):.2f}%")
+            summary.append(f"  Price vs 200DMA: {stats.get('current_vs_200dma',0):.2f}%")
+            summary.append(f"  Price vs 4YMA: {stats.get('current_vs_4yma',0):.2f}%")
 
-                status_msg = "Analysis complete. " + ("Charts opened. " if show_popups else "No charts opened. ") + "Use 'Show Interactive Chart' any time."
+            status_msg = "Analysis complete. " + ("Charts opened. " if show_popups else "No charts opened. ") + "Use 'Show Interactive Chart' any time."
 
-                # Update UI on main thread
-                self.after(0, lambda: self._append_text("\n".join(summary)))
-                self.after(0, lambda: self._set_status(status_msg))
-                self.after(0, lambda: self.show_interactive_btn.configure(state="normal"))
-                if show_popups:
-                    self.after(0, lambda: self._show_charts(charts))
+            # Update UI directly
+            self._append_text("\n".join(summary))
+            self._set_status(status_msg)
+            self.show_interactive_btn.configure(state="normal")
+            if show_popups and charts:
+                self._show_charts(charts)
 
-                # Store last analyzed df for interactive chart
-                self.last_df = analyzed_df
-                self.last_ticker = ticker
+            # Store last analyzed df for interactive chart
+            self.last_df = analyzed_df
+            self.last_ticker = ticker
 
-            except Exception as e:
-                self.after(0, lambda: messagebox.showerror("Error", str(e)))
-                self.after(0, lambda: self._set_status("Error during analysis."))
-            finally:
-                self.after(0, lambda: self.run_btn.configure(state="normal"))
-
-        threading.Thread(target=work, daemon=True).start()
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+            self._set_status("Error during analysis.")
+        finally:
+            self.run_btn.configure(state="normal")
 
     def _on_show_interactive(self):
         if not hasattr(self, 'last_df') or self.last_df is None:

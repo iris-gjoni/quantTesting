@@ -5,6 +5,12 @@ from datetime import datetime
 from typing import Optional, Dict, List
 import pickle
 import json
+import logging
+
+# Configure logging to print API requests
+logging.basicConfig(level=logging.INFO)
+yf_logger = logging.getLogger('yfinance')
+yf_logger.setLevel(logging.INFO)
 
 class DataManager:
     """Manages stock data fetching, caching, and processing"""
@@ -92,10 +98,12 @@ class DataManager:
                 return cached_data
 
         print(f"Fetching {symbol} from Yahoo Finance...")
+        print(f"API Request: Fetching data for ticker '{symbol}' with period '{period}' and interval '1d'")
 
         try:
             # Fetch data from yfinance
             ticker = yf.Ticker(symbol)
+            print(f"Yahoo Finance URL being accessed: https://query1.finance.yahoo.com/v8/finance/chart/{symbol}")
             data = ticker.history(period=period, interval="1d")
 
             if data.empty:
@@ -138,6 +146,8 @@ class DataManager:
     def get_stock_info(self, symbol: str) -> Dict:
         """Get additional stock information"""
         try:
+            print(f"API Request: Fetching info for ticker '{symbol.upper()}'")
+            print(f"Yahoo Finance Info URL: https://query1.finance.yahoo.com/v1/finance/quoteSummary/{symbol.upper()}")
             ticker = yf.Ticker(symbol.upper())
             info = ticker.info
 
@@ -199,6 +209,7 @@ class DataManager:
     def validate_symbol(self, symbol: str) -> bool:
         """Validate if a symbol exists"""
         try:
+            print(f"API Request: Validating ticker '{symbol.upper()}'")
             ticker = yf.Ticker(symbol.upper())
             info = ticker.info
             return 'symbol' in info or 'shortName' in info
